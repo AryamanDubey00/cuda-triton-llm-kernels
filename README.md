@@ -87,7 +87,7 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available(), tor
 
 ### 1. Build & Benchmark GEMM Kernels
 
-The benchmark script compiles the CUDA extension via `torch.utils.cpp_extension.load`, runs correctness checks, and measures median latency and GFLOP/s against `torch.matmul`:
+The benchmark script compiles the CUDA extension via `torch.utils.cpp_extension.load`, runs correctness checks, and measures CUDA-event latency and GFLOP/s against `torch.matmul`:
 
 ```bash
 python benchmarks/bench_gemm.py
@@ -101,7 +101,15 @@ bash benchmarks/profile_ncu.sh
 
 ```
 
-This captures `SpeedOfLight` and `MemoryWorkloadAnalysis` CSVs under `results/` with fixed launch slices so kernel ablations stay reproducible.
+This runs the event benchmark and captures one matching Nsight Compute kernel launch for each implementation. The CSVs under `results/` include kernel duration, global-load/store requests, DRAM reads/writes, L1/TEX throughput, and shared-memory wavefront utilization. Set `SIZE`, `ITERATIONS`, or `GPU_TAG` to customize the run.
+
+On Windows, run this from a Visual Studio Developer shell using **Git Bash**. For example, from the repository root:
+
+```cmd
+"C:\Program Files\Git\bin\bash.exe" benchmarks/profile_ncu.sh
+```
+
+The `bash` command may resolve to WSL instead, which requires an installed Linux distribution.
 
 > **Using Linux `perf`?** For CPU-side host overhead or companion C++ workloads, run `perf stat` on a Linux machine and store results in a machine-tagged subfolder (e.g., `results/linux_cpu/` vs. `results/rtx5070_ncu/`) so measurements aren't mixed across hardware.
 
