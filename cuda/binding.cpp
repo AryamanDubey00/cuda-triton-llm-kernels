@@ -2,6 +2,7 @@
 #include <torch/extension.h>
 
 #include <cuda_runtime.h>
+#include <limits>
 
 void launch_gemm_naive(const float* A,
                        const float* B,
@@ -38,6 +39,10 @@ void check_gemm_inputs(const torch::Tensor& A, const torch::Tensor& B) {
                 "A must be contiguous");
     TORCH_CHECK(B.is_contiguous(),
                 "B must be contiguous");
+    const auto max_dim = std::numeric_limits<int>::max();
+    TORCH_CHECK(A.size(0) <= max_dim && A.size(1) <= max_dim &&
+                    B.size(1) <= max_dim,
+                "matrix dimensions must fit in a 32-bit integer");
 }
 
 }  // namespace
@@ -45,13 +50,16 @@ void check_gemm_inputs(const torch::Tensor& A, const torch::Tensor& B) {
 torch::Tensor gemm_naive(const torch::Tensor& A, const torch::Tensor& B) {
     check_gemm_inputs(A, B);
 
-    const auto M = static_cast<int>(A.size(0));
-    const auto K = static_cast<int>(A.size(1));
-    const auto N = static_cast<int>(B.size(1));
+    const int M = static_cast<int>(A.size(0));
+    const int K = static_cast<int>(A.size(1));
+    const int N = static_cast<int>(B.size(1));
 
     c10::cuda::CUDAGuard guard(A.device());
     torch::Tensor C = torch::empty(
         {M, N}, torch::TensorOptions().dtype(torch::kFloat32).device(A.device()));
+    if (M == 0 || N == 0) {
+        return C;
+    }
 
     launch_gemm_naive(
         A.data_ptr<float>(),
@@ -67,13 +75,16 @@ torch::Tensor gemm_naive(const torch::Tensor& A, const torch::Tensor& B) {
 torch::Tensor gemm_tiled(const torch::Tensor& A, const torch::Tensor& B) {
     check_gemm_inputs(A, B);
 
-    const auto M = static_cast<int>(A.size(0));
-    const auto K = static_cast<int>(A.size(1));
-    const auto N = static_cast<int>(B.size(1));
+    const int M = static_cast<int>(A.size(0));
+    const int K = static_cast<int>(A.size(1));
+    const int N = static_cast<int>(B.size(1));
 
     c10::cuda::CUDAGuard guard(A.device());
     torch::Tensor C = torch::empty(
         {M, N}, torch::TensorOptions().dtype(torch::kFloat32).device(A.device()));
+    if (M == 0 || N == 0) {
+        return C;
+    }
 
     launch_gemm_tiled(
         A.data_ptr<float>(),

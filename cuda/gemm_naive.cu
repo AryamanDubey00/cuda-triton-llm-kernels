@@ -1,5 +1,7 @@
 #include <cuda_runtime.h>
 
+#include <c10/cuda/CUDAException.h>
+
 __global__ void gemm_naive_kernel(
     const float* __restrict__ A,
     const float* __restrict__ B,
@@ -13,9 +15,10 @@ __global__ void gemm_naive_kernel(
     if (row < M && col < N) {
         float sum = 0.0f;
         for (int k = 0; k < K; ++k) {
-            sum += A[row * K + k] * B[k * N + col];
+            sum += A[static_cast<size_t>(row) * K + k] *
+                   B[static_cast<size_t>(k) * N + col];
         }
-        C[row * N + col] = sum;
+        C[static_cast<size_t>(row) * N + col] = sum;
     }
 }
 
@@ -28,7 +31,8 @@ void launch_gemm_naive(
     int K,
     cudaStream_t stream) {
     dim3 block(16, 16);
-    dim3 grid((N + block.x - 1) / block.x,
-              (M + block.y - 1) / block.y);
+    dim3 grid(N / block.x + (N % block.x != 0),
+              M / block.y + (M % block.y != 0));
     gemm_naive_kernel<<<grid, block, 0, stream>>>(A, B, C, M, N, K);
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
