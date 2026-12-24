@@ -1,5 +1,3 @@
-Here is a public-facing `README.md` ready to drop into your repository. It explains the purpose clearly for external visitors, gives reproducible setup and usage instructions, and keeps your scope honest (highlighting `cuBLAS` as a ceiling rather than claiming to replace it).
-
 ```markdown
 # CUDA / Triton Kernels & Memory-Hierarchy Profiling
 
