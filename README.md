@@ -1,4 +1,3 @@
-```markdown
 # CUDA / Triton Kernels & Memory-Hierarchy Profiling
 
 On-silicon GPU performance engineering and PyTorch extension benchmarks built for **observability, Roofline trade-offs, and memory-hierarchy profiling**. This repository implements a progressive ladder of custom CUDA C++ GEMM kernels (`naive` → `tiled` → `bank-conflict-free / 2D register-blocked`) alongside targeted Triton inference kernels, comparing every step against `cuBLAS` (`torch.matmul`) using NVIDIA Nsight Compute (`ncu`).
