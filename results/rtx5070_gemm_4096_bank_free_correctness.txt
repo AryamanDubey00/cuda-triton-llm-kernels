@@ -1,0 +1,10 @@
+ninja: no work to do.
+PASS: bank_free_2d vs tiled and torch.matmul at M=4096, N=4096, K=4096
+max abs difference: tiled=0.000e+00, torch.matmul=0.000e+00
+max abs error vs FP64: bank_free_2d=1.107e-03, tiled=1.107e-03, torch.matmul=1.107e-03
+PASS: bank_free_2d vs tiled and torch.matmul at M=257, N=193, K=131
+max abs difference: tiled=0.000e+00, torch.matmul=1.907e-05
+max abs error vs FP64: bank_free_2d=2.186e-05, tiled=2.186e-05, torch.matmul=1.175e-05
+PASS: bank_free_2d vs tiled and torch.matmul at M=35, N=67, K=49
+max abs difference: tiled=0.000e+00, torch.matmul=5.722e-06
+max abs error vs FP64: bank_free_2d=6.476e-06, tiled=6.476e-06, torch.matmul=2.644e-06

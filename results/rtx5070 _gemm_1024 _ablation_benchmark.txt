@@ -1,0 +1,13 @@
+ninja: no work to do.
+naive: max abs error vs FP64 reference = 2.083e-04
+naive: max abs difference vs PyTorch FP32 = 2.136e-04
+naive: 1.663 ms, 1291.5 GFLOP/s
+tiled: max abs error vs FP64 reference = 2.083e-04
+tiled: max abs difference vs PyTorch FP32 = 2.136e-04
+tiled: 1.202 ms, 1785.9 GFLOP/s
+bank_free_2d: max abs error vs FP64 reference = 2.083e-04
+bank_free_2d: max abs difference vs PyTorch FP32 = 2.136e-04
+bank_free_2d: 0.535 ms, 4010.5 GFLOP/s
+torch.matmul: max abs error vs FP64 reference = 9.032e-05
+torch.matmul: max abs difference vs PyTorch FP32 = 0.000e+00
+torch.matmul: 0.228 ms, 9419.9 GFLOP/s

@@ -20,6 +20,14 @@ void launch_gemm_tiled(const float* A,
                        int K,
                        cudaStream_t stream);
 
+void launch_gemm_bank_free_2d(const float* A,
+                              const float* B,
+                              float* C,
+                              int M,
+                              int N,
+                              int K,
+                              cudaStream_t stream);
+
 namespace {
 
 void check_gemm_inputs(const torch::Tensor& A, const torch::Tensor& B) {
@@ -97,7 +105,33 @@ torch::Tensor gemm_tiled(const torch::Tensor& A, const torch::Tensor& B) {
     return C;
 }
 
+torch::Tensor gemm_bank_free_2d(const torch::Tensor& A, const torch::Tensor& B) {
+    check_gemm_inputs(A, B);
+
+    const int M = static_cast<int>(A.size(0));
+    const int K = static_cast<int>(A.size(1));
+    const int N = static_cast<int>(B.size(1));
+
+    c10::cuda::CUDAGuard guard(A.device());
+    torch::Tensor C = torch::empty(
+        {M, N}, torch::TensorOptions().dtype(torch::kFloat32).device(A.device()));
+    if (M == 0 || N == 0) {
+        return C;
+    }
+
+    launch_gemm_bank_free_2d(
+        A.data_ptr<float>(),
+        B.data_ptr<float>(),
+        C.data_ptr<float>(),
+        M,
+        N,
+        K,
+        c10::cuda::getCurrentCUDAStream());
+    return C;
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("gemm_naive", &gemm_naive, "Naive CUDA GEMM");
     m.def("gemm_tiled", &gemm_tiled, "Tiled CUDA GEMM");
+    m.def("gemm_bank_free_2d", &gemm_bank_free_2d, "2D register-blocked CUDA GEMM");
 }

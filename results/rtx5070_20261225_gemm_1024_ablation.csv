@@ -1,0 +1,5 @@
+kernel,cuda_event_ms,gflops,ncu_kernel_ms,l1tex_global_load_bytes,l1tex_global_store_bytes,dram_read_bytes,dram_write_bytes,l1tex_throughput_pct,shared_read_wavefront_pct,shared_write_wavefront_pct,l1tex_lsu_bank_conflicts_read,l1tex_lsu_bank_conflicts_write,active_warps_pct,registers_per_thread,static_shared_bytes_per_block,local_memory_load_bytes,local_memory_store_bytes
+naive,1.673,1283.2,4.339616,4294967296,4194304,8410112,0,94.36,0,0,32945124,34124,97.70,36,0,0,0
+tiled,1.228,1748.8,3.170400,536870912,4194304,8394752,0,96.97,48.39,4.03,4089419,41045,97.83,38,2048,0,0
+bank_free_2d,0.545,3939.1,1.249184,268435456,8388608,8396032,0,85.00,62.64,5.65,27199,216844,92.79,40,8320,0,0
+torch.matmul,0.235,9151.3,,,,,,,,,,,,,,,
