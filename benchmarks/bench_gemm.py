@@ -16,6 +16,7 @@ def load_gemm_extension():
             str(cuda_dir / "binding.cpp"),
             str(cuda_dir / "gemm_naive.cu"),
             str(cuda_dir / "gemm_tiled.cu"),
+            str(cuda_dir / "gemm_bank_free_2d.cu"),
         ],
         extra_cflags=["/std:c++17"],
         extra_cuda_cflags=["-O3", "-arch=sm_120"],
@@ -57,6 +58,7 @@ def check_correctness(gemm):
         expected = A.to(torch.float64) @ B.to(torch.float64)
         assert_fp32_gemm_close(gemm.gemm_naive(A, B), expected, A, B)
         assert_fp32_gemm_close(gemm.gemm_tiled(A, B), expected, A, B)
+        assert_fp32_gemm_close(gemm.gemm_bank_free_2d(A, B), expected, A, B)
 
     invalid_inputs = [
         (torch.randn((2, 3), device="cuda"), torch.randn((4, 2), device="cuda")),
@@ -70,13 +72,58 @@ def check_correctness(gemm):
         ),
         (torch.randn((2, 3)), torch.randn((3, 2))),
     ]
-    for operation in (gemm.gemm_naive, gemm.gemm_tiled):
+    for operation in (
+        gemm.gemm_naive,
+        gemm.gemm_tiled,
+        gemm.gemm_bank_free_2d,
+    ):
         for A, B in invalid_inputs:
             try:
                 operation(A, B)
             except RuntimeError:
                 continue
             raise AssertionError("GEMM accepted invalid inputs")
+
+
+def check_bank_free_correctness(
+    gemm,
+    shapes=((257, 193, 131), (35, 67, 49), (4096, 4096, 4096)),
+):
+    for m, n, k in shapes:
+        if (m, n, k) == (4096, 4096, 4096):
+            torch.manual_seed(0)
+            # Match the RNG state after the standard checks used by the original 4096 run.
+            check_correctness(gemm)
+        else:
+            torch.manual_seed(0)
+        A = torch.randn((m, k), device="cuda", dtype=torch.float32)
+        B = torch.randn((k, n), device="cuda", dtype=torch.float32)
+        tiled = gemm.gemm_tiled(A, B)
+        bank_free = gemm.gemm_bank_free_2d(A, B)
+        torch_result = A @ B
+        torch.testing.assert_close(bank_free, tiled, rtol=1e-4, atol=1e-4)
+        torch.testing.assert_close(bank_free, torch_result, rtol=1e-4, atol=1e-4)
+
+        reference = A.to(torch.float64) @ B.to(torch.float64)
+        error = assert_fp32_gemm_close(bank_free, reference, A, B)
+        tiled_diff = (bank_free - tiled).abs().max().item()
+        torch_diff = (bank_free - torch_result).abs().max().item()
+        tiled_error = (tiled.double() - reference).abs().max().item()
+        torch_error = (torch_result.double() - reference).abs().max().item()
+        print(
+            f"PASS: bank_free_2d vs tiled and torch.matmul at "
+            f"M={m}, N={n}, K={k}"
+        )
+        print(
+            f"max abs difference: tiled={tiled_diff:.3e}, "
+            f"torch.matmul={torch_diff:.3e}"
+        )
+        print(
+            f"max abs error vs FP64: bank_free_2d={error:.3e}, "
+            f"tiled={tiled_error:.3e}, torch.matmul={torch_error:.3e}"
+        )
+        del A, B, tiled, bank_free, torch_result, reference
+        torch.cuda.empty_cache()
 
 
 def check_acceptance_criteria(gemm):
@@ -168,6 +215,7 @@ def profile_kernel(gemm, kernel_name, size):
     operation = {
         "naive": gemm.gemm_naive,
         "tiled": gemm.gemm_tiled,
+        "bank_free_2d": gemm.gemm_bank_free_2d,
     }[kernel_name]
     A = torch.randn((size, size), device="cuda", dtype=torch.float32)
     B = torch.randn((size, size), device="cuda", dtype=torch.float32)
@@ -183,13 +231,23 @@ def main():
     parser.add_argument("--iterations", type=int, default=50)
     parser.add_argument(
         "--profile-kernel",
-        choices=("naive", "tiled"),
+        choices=("naive", "tiled", "bank_free_2d"),
         help="Launch only the selected GEMM once, for focused ncu profiling",
     )
     parser.add_argument(
         "--validate-criteria",
         action="store_true",
         help="Run the stated naive and tiled GEMM acceptance comparisons",
+    )
+    parser.add_argument(
+        "--validate-bank-free",
+        action="store_true",
+        help="Compare the 2D register-blocked kernel at odd and 4096-square sizes",
+    )
+    parser.add_argument(
+        "--memcheck-bank-free",
+        action="store_true",
+        help="Run odd-size bank_free_2d cases for compute-sanitizer memcheck",
     )
     args = parser.parse_args()
     if args.size <= 0 or args.iterations <= 0:
@@ -206,6 +264,15 @@ def main():
     if args.validate_criteria:
         check_acceptance_criteria(gemm)
         return
+    if args.validate_bank_free:
+        check_bank_free_correctness(gemm)
+        return
+    if args.memcheck_bank_free:
+        check_bank_free_correctness(
+            gemm,
+            shapes=((257, 193, 131), (35, 67, 49)),
+        )
+        return
     check_correctness(gemm)
 
     A = torch.randn((args.size, args.size), device="cuda", dtype=torch.float32)
@@ -215,11 +282,17 @@ def main():
     for name, operation in [
         ("naive", gemm.gemm_naive),
         ("tiled", gemm.gemm_tiled),
+        ("bank_free_2d", gemm.gemm_bank_free_2d),
+        ("torch.matmul", torch.matmul),
     ]:
         actual = operation(A, B)
-        max_error = assert_fp32_gemm_close(actual, reference, A, B)
+        if name == "torch.matmul":
+            max_error = (actual.double() - reference).abs().max().item()
+            torch_error = 0.0
+        else:
+            max_error = assert_fp32_gemm_close(actual, reference, A, B)
+            torch_error = (actual - torch_reference).abs().max().item()
         print(f"{name}: max abs error vs FP64 reference = {max_error:.3e}")
-        torch_error = (actual - torch_reference).abs().max().item()
         print(f"{name}: max abs difference vs PyTorch FP32 = {torch_error:.3e}")
         elapsed_ms = benchmark(operation, A, B, args.iterations)
         gflops = (2 * args.size**3) / (elapsed_ms * 1e6)
