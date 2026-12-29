@@ -126,6 +126,36 @@ def check_bank_free_correctness(
         torch.cuda.empty_cache()
 
 
+def check_decode_shape(gemm, iterations=20):
+    m, n, k = 16, 4096, 4096
+    torch.manual_seed(0)
+    A = torch.randn((m, k), device="cuda", dtype=torch.float32)
+    B = torch.randn((k, n), device="cuda", dtype=torch.float32)
+    reference = A.to(torch.float64) @ B.to(torch.float64)
+    torch_result = A @ B
+    operations = (
+        ("naive", gemm.gemm_naive),
+        ("tiled", gemm.gemm_tiled),
+        ("bank_free_2d", gemm.gemm_bank_free_2d),
+        ("torch.matmul", torch.matmul),
+    )
+    print(f"Decode-like shape: M={m}, N={n}, K={k}")
+    for name, operation in operations:
+        actual = operation(A, B)
+        if name != "torch.matmul":
+            error = assert_fp32_gemm_close(actual, reference, A, B)
+        else:
+            error = (actual.double() - reference).abs().max().item()
+        torch_diff = (actual - torch_result).abs().max().item()
+        elapsed_ms = benchmark(operation, A, B, iterations)
+        gflops = (2 * m * n * k) / (elapsed_ms * 1e6)
+        print(
+            f"{name}: {elapsed_ms:.3f} ms, {gflops:.1f} GFLOP/s, "
+            f"max abs error vs FP64={error:.3e}, "
+            f"max abs difference vs torch.matmul={torch_diff:.3e}"
+        )
+
+
 def check_acceptance_criteria(gemm):
     torch.manual_seed(0)
     failures = []
@@ -249,6 +279,11 @@ def main():
         action="store_true",
         help="Run odd-size bank_free_2d cases for compute-sanitizer memcheck",
     )
+    parser.add_argument(
+        "--decode-shape",
+        action="store_true",
+        help="Run a single M=16, K=N=4096 shape-shift comparison",
+    )
     args = parser.parse_args()
     if args.size <= 0 or args.iterations <= 0:
         parser.error("--size and --iterations must be positive")
@@ -272,6 +307,9 @@ def main():
             gemm,
             shapes=((257, 193, 131), (35, 67, 49)),
         )
+        return
+    if args.decode_shape:
+        check_decode_shape(gemm)
         return
     check_correctness(gemm)
 

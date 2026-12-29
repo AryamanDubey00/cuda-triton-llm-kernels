@@ -64,9 +64,17 @@ Activate it:
 ```bash
 pip install --index-url [https://download.pytorch.org/whl/cu128](https://download.pytorch.org/whl/cu128) torch
 pip install numpy
-
 ```
 
+For Triton kernels, install the platform-specific package:
+
+```bash
+# Windows
+pip install triton-windows
+
+# Linux
+pip install triton
+```
 
 *(Adjust the wheel index to match your local CUDA/driver version.)*
 3. **Verify your GPU and tooling:**
@@ -110,6 +118,17 @@ On Windows, run this from a Visual Studio Developer shell using **Git Bash**. Fo
 ```
 
 The `bash` command may resolve to WSL instead, which requires an installed Linux distribution.
+
+### 3. Benchmark the Fused Triton Operator
+
+Run the fused RMSNorm + residual-add correctness checks and a memory-bound benchmark:
+
+```bash
+python benchmarks/bench_triton.py --check
+python benchmarks/bench_triton.py --rows 4096 --width 4096 --dtype fp16 --iterations 100
+```
+
+The benchmark reports logical effective bandwidth against the GPU's nominal DRAM bandwidth; it is not a hardware DRAM counter. On Windows, Triton requires the `triton-windows` package.
 
 > **Using Linux `perf`?** For CPU-side host overhead or companion C++ workloads, run `perf stat` on a Linux machine and store results in a machine-tagged subfolder (e.g., `results/linux_cpu/` vs. `results/rtx5070_ncu/`) so measurements aren't mixed across hardware.
 
