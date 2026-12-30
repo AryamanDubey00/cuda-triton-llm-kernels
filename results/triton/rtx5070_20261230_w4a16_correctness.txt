@@ -1,0 +1,4 @@
+PASS: M=3, K=127, N=7; max abs error vs FP64=5.299e-03
+PASS: M=5, K=129, N=35; max abs error vs FP64=7.662e-03
+PASS: M=16, K=256, N=64; max abs error vs FP64=1.561e-02
+PASS: signed nibble encoding, rounding/clamping range, and finite scales

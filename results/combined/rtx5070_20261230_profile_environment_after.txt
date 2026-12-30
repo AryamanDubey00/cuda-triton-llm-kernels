@@ -1,0 +1,4 @@
+timestamp, utilization.gpu [%], utilization.memory [%], memory.used [MiB], clocks.current.sm [MHz], clocks.current.memory [MHz], temperature.gpu, power.draw [W]
+2026/12/30 14:17:06.624, 0 %, 0 %, 0 MiB, 22 MHz, 810 MHz, 54, 7.30 W
+pid, process_name, used_gpu_memory [MiB]
+21324, C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe, [N/A]

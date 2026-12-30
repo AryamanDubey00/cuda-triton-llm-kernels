@@ -19,12 +19,16 @@ Feel free to clone, fork, adapt, and run these benchmarks on your own GPU.
 │   └── binding.cpp             # PyTorch C++ extension validation & launch glue
 ├── triton_kernels/
 │   ├── fused_rmsnorm_res.py    # Fused RMSNorm + residual add (memory-bandwidth bound)
-│   └── w4a16_matmul.py         # Stretch: INT4 weights / FP16 activations dequant-GEMM
+│   └── w4a16_matmul.py         # Fused signed-INT4 weight decode + FP16-activation GEMM
 ├── benchmarks/
 │   ├── bench_gemm.py           # Correctness, FP64 drift checks, CUDA Event timing, GFLOP/s
-│   ├── bench_triton.py         # Comparisons against PyTorch eager / torch.compile
+│   ├── bench_triton.py         # Fused RMSNorm correctness and eager-baseline bandwidth
+│   ├── bench_w4a16.py          # W4A16 reference checks, timing, and memory comparison
 │   └── profile_ncu.sh          # Reproducible Nsight Compute capture script
-└── results/                    # Saved ncu CSVs, Roofline notes, and hardware-tagged outputs
+└── results/
+    ├── cuda_gemm/              # CUDA GEMM runs, correctness, and NCU captures
+    ├── triton/                 # RMSNorm and W4A16 runs and NCU captures
+    └── combined/               # Cross-kernel trials and environment snapshots
 
 ```
 
@@ -111,6 +115,8 @@ bash benchmarks/profile_ncu.sh
 
 This runs the event benchmark and captures one matching Nsight Compute kernel launch for each implementation. The CSVs under `results/` include kernel duration, global-load/store requests, DRAM reads/writes, L1/TEX throughput, and shared-memory wavefront utilization. Set `SIZE`, `ITERATIONS`, or `GPU_TAG` to customize the run.
 
+The same script also benchmarks and profiles fused RMSNorm and W4A16. Configure their shapes with `RMS_ROWS`, `RMS_WIDTH`, `W4_M`, `W4_K`, and `W4_N`.
+
 On Windows, run this from a Visual Studio Developer shell using **Git Bash**. For example, from the repository root:
 
 ```cmd
@@ -128,16 +134,25 @@ python benchmarks/bench_triton.py --check
 python benchmarks/bench_triton.py --rows 4096 --width 4096 --dtype fp16 --iterations 100
 ```
 
-The benchmark reports logical effective bandwidth against the GPU's nominal DRAM bandwidth; it is not a hardware DRAM counter. On Windows, Triton requires the `triton-windows` package.
+The event benchmark reports logical effective bandwidth against the GPU's nominal DRAM bandwidth; it is not a hardware counter. `profile_ncu.sh` also captures physical DRAM counters. On Windows, Triton requires the `triton-windows` package.
 
-> **Using Linux `perf`?** For CPU-side host overhead or companion C++ workloads, run `perf stat` on a Linux machine and store results in a machine-tagged subfolder (e.g., `results/linux_cpu/` vs. `results/rtx5070_ncu/`) so measurements aren't mixed across hardware.
+### 4. Benchmark W4A16
+
+```bash
+python benchmarks/bench_w4a16.py --check
+python benchmarks/bench_w4a16.py --m 128 --k 4096 --n 4096 --iterations 100
+```
+
+W4A16 packs signed symmetric INT4 weights two per byte (low K index in the low nibble), groups along K in blocks of 128, and stores one FP16 scale per group and output column. The Triton kernel fuses unpacking and dequantization with the GEMM, accumulates in FP32, and returns FP16. The checker covers odd K/N, group boundaries, quantization range, a high-precision reference, and PyTorch GEMM.
+
+> **Using Linux `perf`?** For CPU-side host overhead or companion C++ workloads, run `perf stat` on a Linux machine and keep those results separate from the GPU captures so measurements aren't mixed across hardware.
 
 ---
 
 ## Benchmarking & Verification Methodology
 
-1. **Numerical correctness & drift:** Small shapes are verified with `torch.allclose`. At larger inner dimensions (e.g., `K = 2048`), sequential FP32 accumulation naturally drifts slightly from `cuBLAS`'s blocked/tiled reduction order. Benchmarks report `max_abs_err`, relative error, and an FP64 CPU reference `(A.double() @ B.double()).float()` so indexing bugs aren't confused with floating-point non-associativity.
-2. **Timing:** Each kernel runs `20–25` warmup iterations followed by `100` timed iterations using `torch.cuda.Event(enable_timing=True)`. Median latency is used to compute achieved `GFLOP/s` (`2 * M * N * K / median_sec / 1e9`).
+1. **Numerical correctness:** CUDA GEMM reports error against an FP64 reference and PyTorch FP32. W4A16 checks the quantized/dequantized weights against both an FP64 dot-product reference and PyTorch GEMM, with bounds that account for FP32 accumulation and FP16 output rounding.
+2. **Timing:** `bench_gemm.py` uses 5 warmups; the Triton benchmarks use 10. Each trial reports mean CUDA-event latency over its measured iterations; result summaries use the median of five independent trials and include the mean and sample SD. GEMM reports `2 * M * N * K / seconds / 1e9`; RMSNorm's effective bandwidth is a logical-payload estimate, not physical DRAM traffic.
 3. **Profiling hygiene:** Metrics are compared on identical shapes and dtypes, tagged with the exact GPU architecture and driver/toolkit versions.
 
 ---
@@ -145,12 +160,17 @@ The benchmark reports logical effective bandwidth against the GPU's nominal DRAM
 ## Roadmap
 
 * [x] Environment verification & repository scaffold (`sm_120`, CUDA 12.9, Nsight Compute)
-* [ ] `gemm_naive.cu` + `binding.cpp` harness & `cuBLAS` baseline
-* [ ] `gemm_tiled.cu` (shared-memory tiling with edge-tile handling)
-* [ ] `gemm_bank_free_2d.cu` (bank-conflict elimination & 2D register blocking)
-* [ ] `fused_rmsnorm_res.py` (Triton fused normalization + residual add)
-* [ ] *Stretch:* `w4a16_matmul.py` (INT4/FP16 dequant-GEMM in Triton)
-* [ ] Saved `ncu` CSVs & Roofline analysis write-up under `results/`
+* [x] `gemm_naive.cu` + `binding.cpp` harness and `cuBLAS` comparison
+* [x] `gemm_tiled.cu` (shared-memory tiling with edge handling)
+* [x] `gemm_bank_free_2d.cu` (2D per-thread register blocking and padded shared-memory layout)
+* [x] `fused_rmsnorm_res.py` (Triton fused normalization + residual add)
+* [x] `w4a16_matmul.py` (group-wise signed INT4 weights, fused decode/GEMM, FP32 accumulation)
+* [x] Matched 1024³ GEMM NCU captures and results analysis
+* [x] Physical DRAM-counter capture for Triton RMSNorm
+
+### W4A16 Contract
+
+Weights are symmetric, signed two's-complement INT4 (`-8..7`), packed low-nibble-first by K. Each 128-value K group has an FP16 scale per output column (`max(abs(weight))/7`, zero for an all-zero group); there are no zero-points. Packing and quantization are explicit inputs to the fused GEMM contract, and benchmarks compare accuracy, storage, latency, and per-call PyTorch peak allocation with a dequantized FP16 `torch.matmul` baseline.
 
 ---
 

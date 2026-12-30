@@ -1,0 +1,6 @@
+GPU: NVIDIA GeForce RTX 5070 Laptop GPU
+Input: rows=4096, width=4096, dtype=torch.float16, seed=0
+Iterations: 100; logical bytes/op: 134,225,920
+Nominal DRAM ceiling: 384.0 GB/s
+fused Triton: 0.4249 ms, 315.9 GB/s logical (82.3% of nominal ceiling)
+PyTorch eager: 0.5056 ms, 265.5 GB/s minimum logical traffic

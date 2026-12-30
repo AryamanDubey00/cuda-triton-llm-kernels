@@ -1,0 +1,6 @@
+ninja: no work to do.
+Decode-like shape: M=16, N=4096, K=4096
+naive: 0.532 ms, 1008.8 GFLOP/s, max abs error vs FP64=7.705e-04, max abs difference vs torch.matmul=7.782e-04
+tiled: 0.350 ms, 1532.2 GFLOP/s, max abs error vs FP64=7.705e-04, max abs difference vs torch.matmul=7.782e-04
+bank_free_2d: 0.418 ms, 1283.4 GFLOP/s, max abs error vs FP64=7.705e-04, max abs difference vs torch.matmul=7.782e-04
+torch.matmul: 0.265 ms, 2024.8 GFLOP/s, max abs error vs FP64=1.421e-04, max abs difference vs torch.matmul=0.000e+00

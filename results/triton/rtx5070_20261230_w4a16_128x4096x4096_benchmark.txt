@@ -1,0 +1,4 @@
+﻿GPU: NVIDIA GeForce RTX 5070 Laptop GPU; shape M=128, K=4096, N=4096; iterations=100; dtype=fp16; group_size=128; seed=0
+W4A16 Triton: 0.2862 ms, 15008.4 GFLOP/s; packed weights+scales=8,650,752 B
+dequantized torch.matmul: 0.1339 ms, 32069.1 GFLOP/s; FP16 weights=33,554,432 B
+max abs difference vs dequantized torch.matmul=2.500e-01; max abs error vs FP64=1.216e-01; peak extra allocation W4A16/torch.matmul=1,048,576/1,048,576 B; weight storage reduction=74.2%
