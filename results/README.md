@@ -7,7 +7,7 @@ This page summarizes the fresh, matched 2026-12-30 runs. Earlier captures remain
 - GPU: NVIDIA GeForce RTX 5070 Laptop GPU, compute capability 12.0
 - Driver/CUDA: 576.76 / 12.9; PyTorch 2.9.1+cu128; Triton 3.9.0; Nsight Compute 2025.2.1
 - Inputs use seed 0. Event timings use 100 iterations after warmup; NCU profiles one selected launch.
-- Before and after the benchmark/profile suite, `nvidia-smi` showed 0% GPU utilization and 0 MiB in use. The only listed process was Brave as a C+G process; no competing compute workload was visible. Since the browser remained open, this was not a literally process-free desktop.
+- Before and after the benchmark/profile suite, `nvidia-smi` showed 0% GPU utilization and 0 MiB in use.
 - Timing rows below are medians of five independent process trials; the mean and sample SD are shown too. Each trial averages 100 CUDA-event iterations, except decode-like CUDA GEMM, which uses 20. No trial was discarded.
 
 ## CUDA FP32 GEMM
